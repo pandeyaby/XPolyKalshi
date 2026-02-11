@@ -1,0 +1,185 @@
+use anyhow::Result;
+use tracing::{info, error};
+use tracing_subscriber;
+
+mod config;
+mod market;
+mod strategy;
+mod execution;
+mod risk;
+mod database;
+mod monitoring;
+
+use config::BotConfig;
+use market::MarketScanner;
+use strategy::FairValueEngine;
+use execution::TradeExecutor;
+use risk::RiskManager;
+use database::Database;
+use monitoring::TelegramMonitor;
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    // Initialize logging
+    tracing_subscriber::fmt()
+        .with_target(false)
+        .with_thread_ids(true)
+        .init();
+
+    info!("🤖 RAX Prediction Market Bot starting...");
+
+    // Load configuration
+    let config = BotConfig::from_env()?;
+    info!("✅ Configuration loaded");
+
+    // Initialize components
+    let db = Database::new(&config.database_path).await?;
+    let monitor = TelegramMonitor::new(config.telegram.clone())?;
+    let scanner = MarketScanner::new(config.markets.clone());
+    let fair_value = FairValueEngine::new(config.claude.clone())?;
+    let executor = TradeExecutor::new(config.execution.clone())?;
+    let risk_manager = RiskManager::new(config.risk.clone());
+
+    info!("✅ All components initialized");
+
+    // Send startup notification
+    monitor.notify("🚀 Bot started successfully").await?;
+
+    // Main event loop
+    let mut interval = tokio::time::interval(
+        std::time::Duration::from_secs(config.scan_interval_seconds)
+    );
+
+    loop {
+        interval.tick().await;
+
+        match run_cycle(
+            &scanner,
+            &fair_value,
+            &executor,
+            &risk_manager,
+            &db,
+            &monitor,
+            &config
+        ).await {
+            Ok(summary) => {
+                info!("✅ Cycle complete: {}", summary);
+            }
+            Err(e) => {
+                error!("❌ Cycle error: {}", e);
+                monitor.notify(&format!("⚠️ Error: {}", e)).await?;
+            }
+        }
+
+        // Check shutdown conditions
+        if should_shutdown(&db, &config).await? {
+            info!("🛑 Shutdown condition met");
+            monitor.notify("⛔ Bot shutting down (balance exhausted)").await?;
+            break;
+        }
+    }
+
+    Ok(())
+}
+
+async fn run_cycle(
+    scanner: &MarketScanner,
+    fair_value: &FairValueEngine,
+    executor: &TradeExecutor,
+    risk_manager: &RiskManager,
+    db: &Database,
+    monitor: &TelegramMonitor,
+    config: &BotConfig,
+) -> Result<String> {
+    // 1. Scan markets
+    let markets = scanner.scan().await?;
+    info!("📊 Scanned {} markets", markets.len());
+
+    // 2. Filter by liquidity
+    let liquid_markets: Vec<_> = markets
+        .into_iter()
+        .filter(|m| m.volume > config.min_market_volume)
+        .collect();
+    
+    info!("💧 {} liquid markets (>${})", liquid_markets.len(), config.min_market_volume);
+
+    let mut opportunities = 0;
+    let mut trades_executed = 0;
+
+    for market in liquid_markets {
+        // 3. Get fair value estimate
+        let fair_value_result = fair_value.estimate(&market).await?;
+
+        // 4. Detect mispricing
+        let mispricing = (fair_value_result.probability - market.current_price).abs();
+        
+        if mispricing < config.min_mispricing_threshold {
+            continue; // Not enough edge
+        }
+
+        opportunities += 1;
+        info!(
+            "🎯 Opportunity: {} | Fair: {:.2}% | Price: {:.2}% | Edge: {:.2}%",
+            market.id,
+            fair_value_result.probability * 100.0,
+            market.current_price * 100.0,
+            mispricing * 100.0
+        );
+
+        // 5. Risk checks
+        let balance = db.get_total_balance().await?;
+        let position_size = risk_manager.calculate_position_size(
+            balance,
+            &market,
+            &fair_value_result
+        )?;
+
+        if position_size == 0.0 {
+            info!("⏭️  Skipped (risk checks failed)");
+            continue;
+        }
+
+        // 6. Execute trade
+        match executor.execute_trade(&market, &fair_value_result, position_size).await {
+            Ok(trade) => {
+                trades_executed += 1;
+                db.log_trade(&trade).await?;
+                
+                let msg = format!(
+                    "✅ Trade: {} | Size: ${:.2} | Side: {}",
+                    market.id,
+                    position_size,
+                    if fair_value_result.probability > market.current_price { "YES" } else { "NO" }
+                );
+                monitor.notify(&msg).await?;
+            }
+            Err(e) => {
+                error!("❌ Trade execution failed: {}", e);
+            }
+        }
+    }
+
+    Ok(format!(
+        "{} opportunities, {} trades executed",
+        opportunities,
+        trades_executed
+    ))
+}
+
+async fn should_shutdown(db: &Database, config: &BotConfig) -> Result<bool> {
+    let balance = db.get_total_balance().await?;
+    
+    if balance <= 0.0 {
+        return Ok(true);
+    }
+
+    // Check max drawdown
+    let initial_balance = config.risk.initial_bankroll * 2.0; // Both platforms
+    let drawdown = (initial_balance - balance) / initial_balance;
+    
+    if drawdown >= config.risk.max_drawdown {
+        return Ok(true);
+    }
+
+    Ok(false)
+}
