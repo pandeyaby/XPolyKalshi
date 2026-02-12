@@ -1,8 +1,7 @@
 use anyhow::Result;
 use rusqlite::{Connection, params};
 use crate::execution::{Trade, TradeStatus};
-use crate::market::Platform;
-use crate::risk::TradeSide;
+use std::path::Path;
 
 pub struct Database {
     conn: Connection,
@@ -10,6 +9,11 @@ pub struct Database {
 
 impl Database {
     pub async fn new(path: &str) -> Result<Self> {
+        if let Some(parent) = Path::new(path).parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent)?;
+            }
+        }
         let conn = Connection::open(path)?;
         
         // Create tables
@@ -79,11 +83,11 @@ impl Database {
     }
 
     pub async fn log_balance(&self, poly_balance: f64, kalshi_balance: f64) -> Result<()> {
-        let timestamp = chrono::Utc::now().timestamp();
+        let timestamp = chrono::Utc::now().timestamp_millis();
         let total = poly_balance + kalshi_balance;
 
         self.conn.execute(
-            "INSERT INTO balance_history (timestamp, polymarket_balance, kalshi_balance, total_balance)
+            "INSERT OR REPLACE INTO balance_history (timestamp, polymarket_balance, kalshi_balance, total_balance)
              VALUES (?1, ?2, ?3, ?4)",
             params![timestamp, poly_balance, kalshi_balance, total],
         )?;
@@ -96,10 +100,11 @@ impl Database {
             "SELECT total_balance FROM balance_history ORDER BY timestamp DESC LIMIT 1"
         )?;
 
-        let balance: f64 = stmt.query_row([], |row| row.get(0))
-            .unwrap_or(0.0);
-
-        Ok(balance)
+        match stmt.query_row([], |row| row.get(0)) {
+            Ok(balance) => Ok(balance),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(0.0),
+            Err(e) => Err(e.into()),
+        }
     }
 
     pub async fn get_initial_balance(&self) -> Result<f64> {
@@ -107,17 +112,18 @@ impl Database {
             "SELECT total_balance FROM balance_history ORDER BY timestamp ASC LIMIT 1"
         )?;
 
-        let balance: f64 = stmt.query_row([], |row| row.get(0))
-            .unwrap_or(100.0); // Default: $50 per platform
-
-        Ok(balance)
+        match stmt.query_row([], |row| row.get(0)) {
+            Ok(balance) => Ok(balance),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(100.0), // Default: $50 per platform
+            Err(e) => Err(e.into()),
+        }
     }
 
     pub async fn log_scan(&self, markets: usize, opportunities: usize, trades: usize) -> Result<()> {
-        let timestamp = chrono::Utc::now().timestamp();
+        let timestamp = chrono::Utc::now().timestamp_millis();
 
         self.conn.execute(
-            "INSERT INTO scans (timestamp, markets_scanned, opportunities_found, trades_executed)
+            "INSERT OR REPLACE INTO scans (timestamp, markets_scanned, opportunities_found, trades_executed)
              VALUES (?1, ?2, ?3, ?4)",
             params![timestamp, markets, opportunities, trades],
         )?;
@@ -138,5 +144,14 @@ impl Database {
             "P&L: ${:.2} ({:+.1}%) | Trades: {} | Balance: ${:.2}",
             pnl, pnl_pct, trade_count, current
         ))
+    }
+
+    pub async fn ensure_initial_balance(&self, total_balance: f64) -> Result<()> {
+        let current = self.get_total_balance().await?;
+        if current <= 0.0 {
+            let half = total_balance / 2.0;
+            self.log_balance(half, half).await?;
+        }
+        Ok(())
     }
 }

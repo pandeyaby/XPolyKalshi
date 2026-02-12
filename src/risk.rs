@@ -1,10 +1,12 @@
 use anyhow::Result;
+use serde::{Deserialize, Serialize};
 use crate::config::RiskConfig;
 use crate::market::Market;
 use crate::strategy::FairValueEstimate;
 
 pub struct RiskManager {
     config: RiskConfig,
+    max_concurrent_positions: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -14,15 +16,18 @@ pub struct PositionSizingResult {
     pub kelly_fraction: f64,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum TradeSide {
     Yes,
     No,
 }
 
 impl RiskManager {
-    pub fn new(config: RiskConfig) -> Self {
-        Self { config }
+    pub fn new(config: RiskConfig, max_concurrent_positions: usize) -> Self {
+        Self {
+            config,
+            max_concurrent_positions,
+        }
     }
 
     pub fn calculate_position_size(
@@ -104,10 +109,7 @@ impl RiskManager {
     }
 
     pub fn check_position_limits(&self, current_positions: usize) -> bool {
-        // We don't have this in config, but it's implied by execution config
-        // For now, we'll use a reasonable default
-        const MAX_POSITIONS: usize = 10;
-        current_positions < MAX_POSITIONS
+        current_positions < self.max_concurrent_positions
     }
 }
 
@@ -126,10 +128,11 @@ mod tests {
             survival_max_position_size: 0.02,
         };
 
-        let manager = RiskManager::new(config);
+        let manager = RiskManager::new(config, 10);
 
         let market = Market {
             id: "test".to_string(),
+            token_id: None,
             platform: crate::market::Platform::Polymarket,
             title: "Test Market".to_string(),
             category: "test".to_string(),

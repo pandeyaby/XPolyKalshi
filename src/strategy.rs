@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use reqwest::Client;
 use crate::config::ClaudeConfig;
 use crate::market::Market;
+use std::time::Duration;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FairValueEstimate {
@@ -19,9 +20,13 @@ pub struct FairValueEngine {
 
 impl FairValueEngine {
     pub fn new(config: ClaudeConfig) -> Result<Self> {
+        let client = Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(config.request_timeout_seconds))
+            .build()?;
         Ok(Self {
             config,
-            client: Client::new(),
+            client,
         })
     }
 
@@ -79,7 +84,7 @@ impl FairValueEngine {
             market.title,
             market.category,
             market.current_price * 100.0,
-            chrono::NaiveDateTime::from_timestamp_opt(market.end_date, 0)
+            chrono::DateTime::<chrono::Utc>::from_timestamp(market.end_date, 0)
                 .map(|dt| dt.format("%Y-%m-%d").to_string())
                 .unwrap_or_else(|| "Unknown".to_string())
         );

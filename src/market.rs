@@ -2,10 +2,13 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use reqwest::Client;
 use crate::config::MarketConfig;
+use crate::kalshi::KalshiAuth;
+use std::time::Duration;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Market {
     pub id: String,
+    pub token_id: Option<String>,
     pub platform: Platform,
     pub title: String,
     pub category: String,
@@ -25,14 +28,29 @@ pub enum Platform {
 pub struct MarketScanner {
     config: MarketConfig,
     client: Client,
+    kalshi_auth: Option<KalshiAuth>,
 }
 
 impl MarketScanner {
-    pub fn new(config: MarketConfig) -> Self {
-        Self {
+    pub fn new(config: MarketConfig) -> Result<Self> {
+        let client = Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(config.request_timeout_seconds))
+            .build()?;
+        let kalshi_auth = if config.kalshi_api_key_id.is_empty() || config.kalshi_private_key_path.is_empty() {
+            None
+        } else {
+            Some(KalshiAuth::from_pem_file(
+                config.kalshi_api_key_id.clone(),
+                &config.kalshi_private_key_path,
+            )?)
+        };
+
+        Ok(Self {
             config,
-            client: Client::new(),
-        }
+            client,
+            kalshi_auth,
+        })
     }
 
     pub async fn scan(&self) -> Result<Vec<Market>> {
@@ -45,9 +63,13 @@ impl MarketScanner {
         }
 
         // Scan Kalshi
-        match self.scan_kalshi().await {
-            Ok(mut kalshi_markets) => markets.append(&mut kalshi_markets),
-            Err(e) => tracing::warn!("Kalshi scan failed: {}", e),
+        if self.kalshi_auth.is_some() {
+            match self.scan_kalshi().await {
+                Ok(mut kalshi_markets) => markets.append(&mut kalshi_markets),
+                Err(e) => tracing::warn!("Kalshi scan failed: {}", e),
+            }
+        } else {
+            tracing::warn!("Kalshi scan skipped (no API credentials configured)");
         }
 
         Ok(markets)
@@ -58,7 +80,6 @@ impl MarketScanner {
         
         let response = self.client
             .get(&url)
-            .header("Authorization", format!("Bearer {}", self.config.polymarket_api_key))
             .send()
             .await?;
 
@@ -69,29 +90,16 @@ impl MarketScanner {
     }
 
     async fn scan_kalshi(&self) -> Result<Vec<Market>> {
-        // First, authenticate
-        let auth_url = format!("{}/login", self.config.kalshi_api_url);
-        let auth_body = serde_json::json!({
-            "email": self.config.kalshi_email,
-            "password": self.config.kalshi_password,
-        });
-
-        let auth_response = self.client
-            .post(&auth_url)
-            .json(&auth_body)
-            .send()
-            .await?;
-
-        let auth_data: serde_json::Value = auth_response.json().await?;
-        let token = auth_data["token"]
-            .as_str()
-            .ok_or_else(|| anyhow::anyhow!("No auth token in response"))?;
-
-        // Fetch markets
-        let url = format!("{}/markets", self.config.kalshi_api_url);
+        let path = "/trade-api/v2/markets?limit=200";
+        let auth = self.kalshi_auth.as_ref()
+            .ok_or_else(|| anyhow::anyhow!("Kalshi auth is not configured"))?;
+        let headers = auth.signed_headers("GET", path)?;
+        let url = format!("{}{}", self.config.kalshi_api_base_url, path);
         let response = self.client
             .get(&url)
-            .header("Authorization", format!("Bearer {}", token))
+            .header(&headers[0].0, &headers[0].1)
+            .header(&headers[1].0, &headers[1].1)
+            .header(&headers[2].0, &headers[2].1)
             .send()
             .await?;
 
@@ -124,6 +132,7 @@ impl MarketScanner {
                     .as_str()
                     .unwrap_or("")
                     .to_string(),
+                token_id: extract_polymarket_token_id(market_data),
                 platform: Platform::Polymarket,
                 title: market_data["question"]
                     .as_str()
@@ -177,6 +186,7 @@ impl MarketScanner {
                     .as_str()
                     .unwrap_or("")
                     .to_string(),
+                token_id: None,
                 platform: Platform::Kalshi,
                 title: market_data["title"]
                     .as_str()
@@ -203,4 +213,22 @@ impl MarketScanner {
 
         Ok(markets)
     }
+}
+
+fn extract_polymarket_token_id(market_data: &serde_json::Value) -> Option<String> {
+    // Gamma has evolved over time; tolerate either array or JSON-string payloads.
+    if let Some(arr) = market_data["clobTokenIds"].as_array() {
+        return arr.first().and_then(|v| v.as_str()).map(|s| s.to_string());
+    }
+    if let Some(raw) = market_data["clobTokenIds"].as_str() {
+        if raw.starts_with('[') {
+            if let Ok(parsed) = serde_json::from_str::<Vec<String>>(raw) {
+                return parsed.first().cloned();
+            }
+        }
+        if !raw.is_empty() {
+            return Some(raw.to_string());
+        }
+    }
+    None
 }
