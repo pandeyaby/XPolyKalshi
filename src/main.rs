@@ -1,5 +1,5 @@
 use anyhow::Result;
-use tracing::{error, info};
+use tracing::{error, info, warn};
 
 mod config;
 mod database;
@@ -10,7 +10,7 @@ mod monitoring;
 mod risk;
 mod strategy;
 
-use config::BotConfig;
+use config::{BotConfig, FairValueMode};
 use database::Database;
 use execution::TradeExecutor;
 use market::MarketScanner;
@@ -20,7 +20,6 @@ use strategy::FairValueEngine;
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    // Initialize logging
     tracing_subscriber::fmt()
         .with_target(false)
         .with_thread_ids(true)
@@ -28,12 +27,11 @@ async fn main() -> Result<()> {
 
     info!("🤖 RAX Prediction Market Bot starting...");
 
-    // Load configuration
     let config = BotConfig::from_env()?;
     config.validate()?;
+    log_operating_mode(&config);
     info!("✅ Configuration loaded");
 
-    // Initialize components
     let db = Database::new(&config.database_path).await?;
     db.ensure_initial_balance(expected_initial_total(&config))
         .await?;
@@ -45,6 +43,7 @@ async fn main() -> Result<()> {
         config.markets.kalshi_api_key_id.clone(),
         &config.markets.kalshi_private_key_path,
         config.live_trading_enabled,
+        config.live_trading_ack,
     )?;
     let risk_manager = RiskManager::new(
         config.risk.clone(),
@@ -53,13 +52,10 @@ async fn main() -> Result<()> {
 
     info!("✅ All components initialized");
 
-    // Fail fast before the loop if live credentials/auth are broken.
     run_startup_preflight(&executor, &db, &monitor, &config).await?;
 
-    // Send startup notification
     monitor.notify("🚀 Bot started successfully").await?;
 
-    // Main event loop
     let mut interval =
         tokio::time::interval(std::time::Duration::from_secs(config.scan_interval_seconds));
 
@@ -86,7 +82,6 @@ async fn main() -> Result<()> {
             }
         }
 
-        // Check shutdown conditions
         if should_shutdown(&db, &config).await? {
             info!("🛑 Shutdown condition met");
             monitor
@@ -99,6 +94,32 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
+fn log_operating_mode(config: &BotConfig) {
+    let summary = config.mode_summary();
+    if config.live_trading_enabled && config.live_trading_ack {
+        warn!("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
+        warn!("!! LIVE TRADING ARMED       !!");
+        warn!("!! Real money orders possible !!");
+        warn!("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
+        warn!("{}", summary);
+    } else if config.live_trading_enabled && !config.live_trading_ack {
+        warn!(
+            "LIVE_TRADING_ENABLED=true but acknowledgement missing — orders will stay PAPER. {}",
+            summary
+        );
+    } else {
+        info!("🧪 PAPER MODE ACTIVE — no live orders will be placed");
+        info!("{}", summary);
+        if config.fair_value_mode == FairValueMode::Mock {
+            info!(
+                "Fair value: MOCK (offline) — estimates are labeled [MOCK], not real model output"
+            );
+        } else {
+            info!("Fair value: Claude (requires ANTHROPIC_API_KEY)");
+        }
+    }
+}
+
 async fn run_cycle(
     scanner: &MarketScanner,
     fair_value: &FairValueEngine,
@@ -108,23 +129,25 @@ async fn run_cycle(
     monitor: &TelegramMonitor,
     config: &BotConfig,
 ) -> Result<String> {
-    // Keep balance history fresh to drive drawdown/shutdown checks.
     update_balances(executor, db, config).await?;
 
-    // 1. Scan markets
     let markets = scanner.scan().await?;
     info!("📊 Scanned {} markets", markets.len());
 
-    // 2. Filter by liquidity
-    let liquid_markets: Vec<_> = markets
+    let mut liquid_markets: Vec<_> = markets
         .into_iter()
         .filter(|m| m.volume > config.min_market_volume)
         .collect();
 
+    if liquid_markets.len() > config.max_markets_per_cycle {
+        liquid_markets.truncate(config.max_markets_per_cycle);
+    }
+
     info!(
-        "💧 {} liquid markets (>${})",
+        "💧 {} liquid markets evaluated (>${}, capped at {})",
         liquid_markets.len(),
-        config.min_market_volume
+        config.min_market_volume,
+        config.max_markets_per_cycle
     );
     let liquid_market_count = liquid_markets.len();
 
@@ -133,26 +156,28 @@ async fn run_cycle(
 
     let mut open_positions = 0usize;
     for market in liquid_markets {
-        // 3. Get fair value estimate
         let fair_value_result = fair_value.estimate(&market).await?;
 
-        // 4. Detect mispricing
         let mispricing = (fair_value_result.probability - market.current_price).abs();
 
         if mispricing < config.min_mispricing_threshold {
-            continue; // Not enough edge
+            continue;
         }
 
         opportunities += 1;
         info!(
-            "🎯 Opportunity: {} | Fair: {:.2}% | Price: {:.2}% | Edge: {:.2}%",
+            "🎯 Opportunity: {} | Fair: {:.2}% | Price: {:.2}% | Edge: {:.2}% | {}",
             market.id,
             fair_value_result.probability * 100.0,
             market.current_price * 100.0,
-            mispricing * 100.0
+            mispricing * 100.0,
+            if fair_value_result.reasoning.contains("[MOCK]") {
+                "MOCK"
+            } else {
+                "model"
+            }
         );
 
-        // 5. Risk checks
         let balance = db.get_total_balance().await?;
         let position_size =
             risk_manager.calculate_position_size(balance, &market, &fair_value_result)?;
@@ -162,7 +187,6 @@ async fn run_cycle(
             continue;
         }
 
-        // 6. Execute trade
         match executor
             .execute_trade(&market, &fair_value_result, position_size)
             .await
@@ -173,7 +197,12 @@ async fn run_cycle(
                 db.log_trade(&trade).await?;
 
                 let msg = format!(
-                    "✅ Trade: {} | Size: ${:.2} | Side: {}",
+                    "✅ {} trade: {} | Size: ${:.2} | Side: {}",
+                    if trade.id.starts_with("paper-") {
+                        "PAPER"
+                    } else {
+                        "LIVE"
+                    },
                     market.id,
                     position_size,
                     if fair_value_result.probability > market.current_price {
@@ -183,6 +212,7 @@ async fn run_cycle(
                     }
                 );
                 monitor.notify(&msg).await?;
+                info!("{}", msg);
             }
             Err(e) => {
                 error!("❌ Trade execution failed: {}", e);
@@ -204,12 +234,12 @@ async fn update_balances(
     db: &Database,
     config: &BotConfig,
 ) -> Result<()> {
-    if config.live_trading_enabled {
+    if config.live_trading_enabled && config.live_trading_ack {
         let (poly, kalshi) = executor.fetch_live_balances().await?;
         db.log_balance(poly, kalshi).await?;
     } else {
         let total = db.get_total_balance().await?;
-        // Keep paper mode balance stable unless an external simulator updates it.
+        // Paper: attribute bankroll to enabled venues for display; default all to poly/kalshi split of total.
         let poly_enabled: f64 = if config.execution.enable_polymarket_trading {
             1.0
         } else {
@@ -221,19 +251,24 @@ async fn update_balances(
             0.0
         };
         let denom = (poly_enabled + kalshi_enabled).max(1.0);
-        db.log_balance(
-            if poly_enabled > 0.0 {
-                total / denom
-            } else {
-                0.0
-            },
-            if kalshi_enabled > 0.0 {
-                total / denom
-            } else {
-                0.0
-            },
-        )
-        .await?;
+        // If no venue opted in, still keep a paper bankroll so the loop can run.
+        let (poly, kalshi) = if poly_enabled + kalshi_enabled <= 0.0 {
+            (total, 0.0)
+        } else {
+            (
+                if poly_enabled > 0.0 {
+                    total / denom
+                } else {
+                    0.0
+                },
+                if kalshi_enabled > 0.0 {
+                    total / denom
+                } else {
+                    0.0
+                },
+            )
+        };
+        db.log_balance(poly, kalshi).await?;
     }
     Ok(())
 }
@@ -245,7 +280,6 @@ async fn should_shutdown(db: &Database, config: &BotConfig) -> Result<bool> {
         return Ok(true);
     }
 
-    // Check max drawdown using persisted initial balance baseline.
     let initial_balance = db
         .get_initial_balance()
         .await?
@@ -276,8 +310,8 @@ async fn run_startup_preflight(
     monitor: &TelegramMonitor,
     config: &BotConfig,
 ) -> Result<()> {
-    if !config.live_trading_enabled {
-        info!("🧪 Preflight: paper mode (LIVE_TRADING_ENABLED=false)");
+    if !(config.live_trading_enabled && config.live_trading_ack) {
+        info!("🧪 Preflight: paper mode (no live order path armed)");
         return Ok(());
     }
 

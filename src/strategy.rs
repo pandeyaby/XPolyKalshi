@@ -1,8 +1,10 @@
-use crate::config::ClaudeConfig;
+use crate::config::{ClaudeConfig, FairValueMode};
 use crate::market::Market;
 use anyhow::Result;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 use std::time::Duration;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -28,6 +30,13 @@ impl FairValueEngine {
     }
 
     pub async fn estimate(&self, market: &Market) -> Result<FairValueEstimate> {
+        match self.config.mode {
+            FairValueMode::Mock => Ok(mock_fair_value(market)),
+            FairValueMode::Claude => self.estimate_claude(market).await,
+        }
+    }
+
+    async fn estimate_claude(&self, market: &Market) -> Result<FairValueEstimate> {
         // Ensemble approach: run multiple prompts and average
         let mut probabilities = Vec::new();
         let mut reasonings = Vec::new();
@@ -50,10 +59,8 @@ impl FairValueEngine {
             anyhow::bail!("All Claude queries failed");
         }
 
-        // Average probabilities
         let avg_probability = probabilities.iter().sum::<f64>() / probabilities.len() as f64;
 
-        // Calculate confidence (inverse of std dev)
         let variance = probabilities
             .iter()
             .map(|p| (p - avg_probability).powi(2))
@@ -85,7 +92,6 @@ impl FairValueEngine {
                 .unwrap_or_else(|| "Unknown".to_string())
         );
 
-        // Add category-specific context
         let context = match market.category.as_str() {
             "weather" => "Consider weather patterns, historical data, and forecast models (GFS/ECMWF).",
             "sports" => "Consider team stats, injury reports, historical matchups, and betting lines.",
@@ -95,7 +101,6 @@ impl FairValueEngine {
             _ => "Consider all available data and expert analysis.",
         };
 
-        // Vary prompt slightly for ensemble
         let instruction = match variant {
             0 => "Provide your best estimate as a percentage probability for YES outcome.",
             1 => "Think step-by-step and estimate the probability this resolves to YES.",
@@ -143,12 +148,10 @@ impl FairValueEngine {
 
         let data: serde_json::Value = response.json().await?;
 
-        // Parse response
         let content = data["content"][0]["text"]
             .as_str()
             .ok_or_else(|| anyhow::anyhow!("No content in response"))?;
 
-        // Extract JSON from response
         let json_start = content
             .find('{')
             .ok_or_else(|| anyhow::anyhow!("No JSON found"))?;
@@ -163,7 +166,7 @@ impl FairValueEngine {
         let probability = parsed["probability"]
             .as_f64()
             .ok_or_else(|| anyhow::anyhow!("No probability"))?
-            / 100.0; // Convert from percentage
+            / 100.0;
 
         let reasoning = parsed["reasoning"]
             .as_str()
@@ -172,9 +175,64 @@ impl FairValueEngine {
 
         Ok(FairValueEstimate {
             probability: probability.clamp(0.0, 1.0),
-            confidence: 0.8, // Will be recalculated in ensemble
+            confidence: 0.8,
             reasoning,
             data_sources: vec!["Claude AI".to_string()],
         })
+    }
+}
+
+/// Offline deterministic fair value used for paper demos without Anthropic.
+/// Clearly labeled as MOCK in reasoning/data_sources. Not for live trading decisions.
+pub fn mock_fair_value(market: &Market) -> FairValueEstimate {
+    let mut hasher = DefaultHasher::new();
+    market.id.hash(&mut hasher);
+    market.title.hash(&mut hasher);
+    let h = hasher.finish();
+
+    // Stable pseudo-edge in roughly [-0.12, +0.12] so some markets clear an 8% threshold.
+    let offset = ((h % 2401) as f64 / 2400.0) * 0.24 - 0.12;
+    let probability = (market.current_price + offset).clamp(0.01, 0.99);
+
+    FairValueEstimate {
+        probability,
+        confidence: 0.35,
+        reasoning: format!(
+            "[MOCK] Offline fair-value demo estimate for '{}' (not a real model). \
+             Offset {:+.1}% from market mid for paper testing only.",
+            market.title,
+            offset * 100.0
+        ),
+        data_sources: vec![
+            "Mock fair value (offline)".to_string(),
+            "Market mid price".to_string(),
+        ],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::market::Platform;
+
+    #[test]
+    fn mock_is_deterministic_and_labeled() {
+        let market = Market {
+            id: "m1".into(),
+            token_id: None,
+            platform: Platform::Polymarket,
+            title: "Test?".into(),
+            category: "uncategorized".into(),
+            volume: 20_000.0,
+            current_price: 0.40,
+            liquidity: 1_000.0,
+            end_date: 0,
+            outcomes: vec![],
+        };
+        let a = mock_fair_value(&market);
+        let b = mock_fair_value(&market);
+        assert!((a.probability - b.probability).abs() < 1e-12);
+        assert!(a.reasoning.contains("[MOCK]"));
+        assert!(a.data_sources.iter().any(|s| s.contains("Mock fair value")));
     }
 }
