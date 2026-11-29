@@ -1,8 +1,8 @@
-use anyhow::Result;
-use serde::{Deserialize, Serialize};
-use reqwest::Client;
 use crate::config::MarketConfig;
 use crate::kalshi::KalshiAuth;
+use anyhow::Result;
+use reqwest::Client;
+use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -37,14 +37,15 @@ impl MarketScanner {
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(config.request_timeout_seconds))
             .build()?;
-        let kalshi_auth = if config.kalshi_api_key_id.is_empty() || config.kalshi_private_key_path.is_empty() {
-            None
-        } else {
-            Some(KalshiAuth::from_pem_file(
-                config.kalshi_api_key_id.clone(),
-                &config.kalshi_private_key_path,
-            )?)
-        };
+        let kalshi_auth =
+            if config.kalshi_api_key_id.is_empty() || config.kalshi_private_key_path.is_empty() {
+                None
+            } else {
+                Some(KalshiAuth::from_pem_file(
+                    config.kalshi_api_key_id.clone(),
+                    &config.kalshi_private_key_path,
+                )?)
+            };
 
         Ok(Self {
             config,
@@ -77,11 +78,8 @@ impl MarketScanner {
 
     async fn scan_polymarket(&self) -> Result<Vec<Market>> {
         let url = format!("{}/markets", self.config.polymarket_api_url);
-        
-        let response = self.client
-            .get(&url)
-            .send()
-            .await?;
+
+        let response = self.client.get(&url).send().await?;
 
         let data: serde_json::Value = response.json().await?;
         let markets = self.parse_polymarket_response(data)?;
@@ -91,11 +89,14 @@ impl MarketScanner {
 
     async fn scan_kalshi(&self) -> Result<Vec<Market>> {
         let path = "/trade-api/v2/markets?limit=200";
-        let auth = self.kalshi_auth.as_ref()
+        let auth = self
+            .kalshi_auth
+            .as_ref()
             .ok_or_else(|| anyhow::anyhow!("Kalshi auth is not configured"))?;
         let headers = auth.signed_headers("GET", path)?;
         let url = format!("{}{}", self.config.kalshi_api_base_url, path);
-        let response = self.client
+        let response = self
+            .client
             .get(&url)
             .header(&headers[0].0, &headers[0].1)
             .header(&headers[1].0, &headers[1].1)
@@ -122,7 +123,7 @@ impl MarketScanner {
                 .as_str()
                 .unwrap_or("other")
                 .to_lowercase();
-            
+
             if !self.config.categories.contains(&category) {
                 continue;
             }
@@ -134,22 +135,15 @@ impl MarketScanner {
                     .to_string(),
                 token_id: extract_polymarket_token_id(market_data),
                 platform: Platform::Polymarket,
-                title: market_data["question"]
-                    .as_str()
-                    .unwrap_or("")
-                    .to_string(),
+                title: market_data["question"].as_str().unwrap_or("").to_string(),
                 category,
-                volume: market_data["volume"]
-                    .as_f64()
-                    .unwrap_or(0.0),
+                volume: market_data["volume"].as_f64().unwrap_or(0.0),
                 current_price: market_data["outcome_prices"]
                     .as_array()
-                    .and_then(|arr| arr.get(0))
+                    .and_then(|arr| arr.first())
                     .and_then(|v| v.as_f64())
                     .unwrap_or(0.5),
-                liquidity: market_data["liquidity"]
-                    .as_f64()
-                    .unwrap_or(0.0),
+                liquidity: market_data["liquidity"].as_f64().unwrap_or(0.0),
                 end_date: market_data["end_date_iso"]
                     .as_str()
                     .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
@@ -176,35 +170,21 @@ impl MarketScanner {
                 .as_str()
                 .unwrap_or("other")
                 .to_lowercase();
-            
+
             if !self.config.categories.contains(&category) {
                 continue;
             }
 
             let market = Market {
-                id: market_data["ticker"]
-                    .as_str()
-                    .unwrap_or("")
-                    .to_string(),
+                id: market_data["ticker"].as_str().unwrap_or("").to_string(),
                 token_id: None,
                 platform: Platform::Kalshi,
-                title: market_data["title"]
-                    .as_str()
-                    .unwrap_or("")
-                    .to_string(),
+                title: market_data["title"].as_str().unwrap_or("").to_string(),
                 category,
-                volume: market_data["volume"]
-                    .as_f64()
-                    .unwrap_or(0.0),
-                current_price: market_data["yes_price"]
-                    .as_f64()
-                    .unwrap_or(0.5) / 100.0, // Kalshi uses cents
-                liquidity: market_data["open_interest"]
-                    .as_f64()
-                    .unwrap_or(0.0),
-                end_date: market_data["close_time"]
-                    .as_i64()
-                    .unwrap_or(0),
+                volume: market_data["volume"].as_f64().unwrap_or(0.0),
+                current_price: market_data["yes_price"].as_f64().unwrap_or(0.5) / 100.0, // Kalshi uses cents
+                liquidity: market_data["open_interest"].as_f64().unwrap_or(0.0),
+                end_date: market_data["close_time"].as_i64().unwrap_or(0),
                 outcomes: vec!["YES".to_string(), "NO".to_string()],
             };
 

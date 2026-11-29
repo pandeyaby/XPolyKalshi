@@ -1,6 +1,6 @@
+use crate::config::TelegramConfig;
 use anyhow::Result;
 use reqwest::Client;
-use crate::config::TelegramConfig;
 use std::io::Write;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -55,37 +55,32 @@ impl TelegramMonitor {
             "parse_mode": "HTML",
         });
 
-        let response = self.client
-            .post(&url)
-            .json(&body)
-            .send()
-            .await;
+        let response = self.client.post(&url).json(&body).send().await;
 
         let response = match response {
             Ok(resp) => resp,
             Err(e) => {
-                return self.handle_failure(
-                    "telegram_request_error",
-                    &format!("{}", e),
-                    message,
-                );
+                return self.handle_failure("telegram_request_error", &format!("{}", e), message);
             }
         };
 
         if !response.status().is_success() {
             let error = response.text().await?;
-            return self.handle_failure(
-                "telegram_http_error",
-                &error,
-                message,
-            );
+            return self.handle_failure("telegram_http_error", &error, message);
         }
 
         self.consecutive_failures.store(0, Ordering::Relaxed);
         Ok(())
     }
 
-    pub async fn notify_trade(&self, market_title: &str, side: &str, size: f64, price: f64) -> Result<()> {
+    #[allow(dead_code)]
+    pub async fn notify_trade(
+        &self,
+        market_title: &str,
+        side: &str,
+        size: f64,
+        price: f64,
+    ) -> Result<()> {
         let message = format!(
             "✅ <b>Trade Executed</b>\n\
             Market: {}\n\
@@ -101,22 +96,21 @@ impl TelegramMonitor {
         self.notify(&message).await
     }
 
+    #[allow(dead_code)]
     pub async fn notify_pnl(&self, pnl: f64, pnl_pct: f64, balance: f64) -> Result<()> {
         let emoji = if pnl > 0.0 { "📈" } else { "📉" };
-        
+
         let message = format!(
             "{} <b>P&L Update</b>\n\
             P&L: ${:.2} ({:+.1}%)\n\
             Balance: ${:.2}",
-            emoji,
-            pnl,
-            pnl_pct,
-            balance
+            emoji, pnl, pnl_pct, balance
         );
 
         self.notify(&message).await
     }
 
+    #[allow(dead_code)]
     pub async fn notify_shutdown(&self, reason: &str) -> Result<()> {
         let message = format!(
             "⛔ <b>Bot Shutting Down</b>\n\
@@ -127,6 +121,7 @@ impl TelegramMonitor {
         self.notify(&message).await
     }
 
+    #[allow(dead_code)]
     pub async fn notify_error(&self, error: &str) -> Result<()> {
         let message = format!(
             "⚠️ <b>Error</b>\n\

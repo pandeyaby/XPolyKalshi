@@ -1,0 +1,32 @@
+# Build artifacts / VCS
+/target
+.git
+.github
+
+# Local env and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+auth.json
+
+# Data / logs
+/data
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+logs
+*.log
+
+# Docs and non-runtime paths
+docs
+scripts
+*.md
+!README.md
+
+# Editor / OS
+.vscode
+.idea
+.DS_Store

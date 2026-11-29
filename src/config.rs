@@ -1,4 +1,4 @@
-use anyhow::{Result, Context};
+use anyhow::{Context, Result};
 use serde::Deserialize;
 use std::env;
 
@@ -9,7 +9,7 @@ pub struct BotConfig {
     pub min_market_volume: f64,
     pub min_mispricing_threshold: f64,
     pub live_trading_enabled: bool,
-    
+
     pub markets: MarketConfig,
     pub claude: ClaudeConfig,
     pub execution: ExecutionConfig,
@@ -39,8 +39,12 @@ pub struct ClaudeConfig {
 #[derive(Debug, Clone, Deserialize)]
 pub struct ExecutionConfig {
     pub kalshi_api_base_url: String,
+    // Retained for upcoming Polymarket/MEV wiring; loaded from env today.
+    #[allow(dead_code)]
     pub polygon_rpc_url: String,
+    #[allow(dead_code)]
     pub wallet_private_key: String,
+    #[allow(dead_code)]
     pub enable_mev_protection: bool,
     pub max_concurrent_positions: usize,
     pub enable_polymarket_trading: bool,
@@ -49,6 +53,7 @@ pub struct ExecutionConfig {
     pub polymarket_user_api_secret: Option<String>,
     pub polymarket_user_passphrase: Option<String>,
     pub polymarket_funder_address: Option<String>,
+    #[allow(dead_code)]
     pub polymarket_signature_type: u8,
     pub request_timeout_seconds: u64,
 }
@@ -81,17 +86,17 @@ impl BotConfig {
         Ok(BotConfig {
             database_path: env::var("DATABASE_PATH")
                 .unwrap_or_else(|_| "./data/trades.db".to_string()),
-            
+
             scan_interval_seconds: env::var("SCAN_INTERVAL_SECONDS")
                 .unwrap_or_else(|_| "300".to_string())
                 .parse()
                 .context("Invalid SCAN_INTERVAL_SECONDS")?,
-            
+
             min_market_volume: env::var("MIN_MARKET_VOLUME")
                 .unwrap_or_else(|_| "10000".to_string())
                 .parse()
                 .context("Invalid MIN_MARKET_VOLUME")?,
-            
+
             min_mispricing_threshold: env::var("MIN_MISPRICING_THRESHOLD")
                 .unwrap_or_else(|_| "0.08".to_string())
                 .parse()
@@ -100,16 +105,14 @@ impl BotConfig {
                 .unwrap_or_else(|_| "false".to_string())
                 .parse()
                 .unwrap_or(false),
-            
+
             markets: MarketConfig {
                 polymarket_api_url: env::var("POLYMARKET_API_URL")
                     .context("POLYMARKET_API_URL not set")?,
                 kalshi_api_base_url: env::var("KALSHI_API_BASE_URL")
                     .unwrap_or_else(|_| "https://api.kalshi.com".to_string()),
-                kalshi_api_key_id: env::var("KALSHI_API_KEY_ID")
-                    .unwrap_or_default(),
-                kalshi_private_key_path: env::var("KALSHI_PRIVATE_KEY_PATH")
-                    .unwrap_or_default(),
+                kalshi_api_key_id: env::var("KALSHI_API_KEY_ID").unwrap_or_default(),
+                kalshi_private_key_path: env::var("KALSHI_PRIVATE_KEY_PATH").unwrap_or_default(),
                 request_timeout_seconds: env::var("MARKET_REQUEST_TIMEOUT_SECONDS")
                     .unwrap_or_else(|_| "30".to_string())
                     .parse()
@@ -122,12 +125,10 @@ impl BotConfig {
                     "news".to_string(),
                 ],
             },
-            
+
             claude: ClaudeConfig {
-                api_key: env::var("ANTHROPIC_API_KEY")
-                    .context("ANTHROPIC_API_KEY not set")?,
-                model: env::var("CLAUDE_MODEL")
-                    .unwrap_or_else(|_| "claude-sonnet-4-5".to_string()),
+                api_key: env::var("ANTHROPIC_API_KEY").context("ANTHROPIC_API_KEY not set")?,
+                model: env::var("CLAUDE_MODEL").unwrap_or_else(|_| "claude-sonnet-4-5".to_string()),
                 max_tokens: env::var("CLAUDE_MAX_TOKENS")
                     .unwrap_or_else(|_| "4096".to_string())
                     .parse()
@@ -141,12 +142,11 @@ impl BotConfig {
                     .parse()
                     .context("Invalid CLAUDE_REQUEST_TIMEOUT_SECONDS")?,
             },
-            
+
             execution: ExecutionConfig {
                 kalshi_api_base_url: env::var("KALSHI_API_BASE_URL")
                     .unwrap_or_else(|_| "https://api.kalshi.com".to_string()),
-                polygon_rpc_url: env::var("POLYGON_RPC_URL")
-                    .context("POLYGON_RPC_URL not set")?,
+                polygon_rpc_url: env::var("POLYGON_RPC_URL").context("POLYGON_RPC_URL not set")?,
                 wallet_private_key: env::var("POLYMARKET_WALLET_PRIVATE_KEY")
                     .context("POLYMARKET_WALLET_PRIVATE_KEY not set")?,
                 enable_mev_protection: env::var("ENABLE_MEV_PROTECTION")
@@ -178,7 +178,7 @@ impl BotConfig {
                     .parse()
                     .context("Invalid EXECUTION_REQUEST_TIMEOUT_SECONDS")?,
             },
-            
+
             risk: RiskConfig {
                 initial_bankroll: env::var("INITIAL_BANKROLL")
                     .unwrap_or_else(|_| "50".to_string())
@@ -205,7 +205,7 @@ impl BotConfig {
                     .parse()
                     .context("Invalid SURVIVAL_MAX_POSITION_SIZE")?,
             },
-            
+
             telegram: TelegramConfig {
                 enabled: env::var("ENABLE_TELEGRAM_NOTIFICATIONS")
                     .unwrap_or_else(|_| "true".to_string())
@@ -221,10 +221,8 @@ impl BotConfig {
                     .context("Invalid TELEGRAM_MAX_CONSECUTIVE_FAILURES")?,
                 fallback_log_path: env::var("TELEGRAM_FALLBACK_LOG_PATH")
                     .unwrap_or_else(|_| "./logs/telegram-fallback.log".to_string()),
-                bot_token: env::var("TELEGRAM_BOT_TOKEN")
-                    .unwrap_or_default(),
-                chat_id: env::var("TELEGRAM_CHAT_ID")
-                    .unwrap_or_default(),
+                bot_token: env::var("TELEGRAM_BOT_TOKEN").unwrap_or_default(),
+                chat_id: env::var("TELEGRAM_CHAT_ID").unwrap_or_default(),
                 request_timeout_seconds: env::var("TELEGRAM_REQUEST_TIMEOUT_SECONDS")
                     .unwrap_or_else(|_| "15".to_string())
                     .parse()
@@ -237,11 +235,11 @@ impl BotConfig {
         if self.risk.max_drawdown <= 0.0 || self.risk.max_drawdown >= 1.0 {
             anyhow::bail!("max_drawdown must be between 0 and 1");
         }
-        
+
         if self.risk.kelly_cap <= 0.0 || self.risk.kelly_cap >= 1.0 {
             anyhow::bail!("kelly_cap must be between 0 and 1");
         }
-        
+
         if self.min_mispricing_threshold <= 0.0 {
             anyhow::bail!("min_mispricing_threshold must be positive");
         }
@@ -252,7 +250,8 @@ impl BotConfig {
 
         if self.live_trading_enabled {
             if self.execution.enable_kalshi_trading
-                && (self.markets.kalshi_api_key_id.is_empty() || self.markets.kalshi_private_key_path.is_empty())
+                && (self.markets.kalshi_api_key_id.is_empty()
+                    || self.markets.kalshi_private_key_path.is_empty())
             {
                 anyhow::bail!("live trading enabled, but Kalshi API credentials are missing");
             }
@@ -274,7 +273,7 @@ impl BotConfig {
                 anyhow::bail!("strict Telegram mode requires TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID");
             }
         }
-        
+
         Ok(())
     }
 }

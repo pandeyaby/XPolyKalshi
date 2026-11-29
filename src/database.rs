@@ -1,6 +1,6 @@
-use anyhow::Result;
-use rusqlite::{Connection, params};
 use crate::execution::{Trade, TradeStatus};
+use anyhow::Result;
+use rusqlite::{params, Connection};
 use std::path::Path;
 
 pub struct Database {
@@ -15,7 +15,7 @@ impl Database {
             }
         }
         let conn = Connection::open(path)?;
-        
+
         // Create tables
         conn.execute(
             "CREATE TABLE IF NOT EXISTS trades (
@@ -73,6 +73,7 @@ impl Database {
         Ok(())
     }
 
+    #[allow(dead_code)]
     pub async fn update_trade_status(&self, trade_id: &str, status: TradeStatus) -> Result<()> {
         self.conn.execute(
             "UPDATE trades SET status = ?1 WHERE id = ?2",
@@ -96,9 +97,9 @@ impl Database {
     }
 
     pub async fn get_total_balance(&self) -> Result<f64> {
-        let mut stmt = self.conn.prepare(
-            "SELECT total_balance FROM balance_history ORDER BY timestamp DESC LIMIT 1"
-        )?;
+        let mut stmt = self
+            .conn
+            .prepare("SELECT total_balance FROM balance_history ORDER BY timestamp DESC LIMIT 1")?;
 
         match stmt.query_row([], |row| row.get(0)) {
             Ok(balance) => Ok(balance),
@@ -108,9 +109,9 @@ impl Database {
     }
 
     pub async fn get_initial_balance(&self) -> Result<f64> {
-        let mut stmt = self.conn.prepare(
-            "SELECT total_balance FROM balance_history ORDER BY timestamp ASC LIMIT 1"
-        )?;
+        let mut stmt = self
+            .conn
+            .prepare("SELECT total_balance FROM balance_history ORDER BY timestamp ASC LIMIT 1")?;
 
         match stmt.query_row([], |row| row.get(0)) {
             Ok(balance) => Ok(balance),
@@ -119,7 +120,12 @@ impl Database {
         }
     }
 
-    pub async fn log_scan(&self, markets: usize, opportunities: usize, trades: usize) -> Result<()> {
+    pub async fn log_scan(
+        &self,
+        markets: usize,
+        opportunities: usize,
+        trades: usize,
+    ) -> Result<()> {
         let timestamp = chrono::Utc::now().timestamp_millis();
 
         self.conn.execute(
@@ -131,6 +137,7 @@ impl Database {
         Ok(())
     }
 
+    #[allow(dead_code)]
     pub async fn get_pnl_summary(&self) -> Result<String> {
         let initial = self.get_initial_balance().await?;
         let current = self.get_total_balance().await?;

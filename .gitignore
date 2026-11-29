@@ -1,6 +1,5 @@
 # Rust
 /target
-Cargo.lock
 *.pdb
 
 # Environment
@@ -41,7 +40,6 @@ Thumbs.db
 
 # Docker
 docker-compose.override.yml
-.dockerignore
 
 # Build artifacts
 *.o
