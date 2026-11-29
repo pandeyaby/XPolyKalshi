@@ -2,8 +2,8 @@
 name = "prediction-market-bot"
 version = "1.0.0"
 edition = "2021"
-authors = ["RAX <rax@openclaw.ai>"]
-description = "Autonomous AI trading agent for Polymarket and Kalshi prediction markets"
+authors = ["XPolyKalshi contributors"]
+description = "XPolyKalshi — autonomous AI trading agent for Polymarket and Kalshi"
 
 [dependencies]
 # Async runtime

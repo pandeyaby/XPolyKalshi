@@ -91,7 +91,7 @@ mkdir -p data
 cargo run --release --locked
 ```
 
-You should see `PAPER MODE ACTIVE`, `Fair value: MOCK`, scanned markets, and `PAPER trade` lines. Stop with Ctrl-C.
+You should see `XPolyKalshi starting...`, `PAPER MODE ACTIVE`, `Fair value: MOCK`, scanned markets, and readable `PAPER trade: <title> [polymarket/0x…]` lines. Stop with Ctrl-C.
 
 ### Docker
 
