@@ -1,0 +1,21 @@
+01:15:13.040414  INFO  XPolyKalshi starting...
+01:15:13.040467  INFO  PAPER MODE ACTIVE — no live orders will be placed
+01:15:13.040469  INFO  mode=PAPER fair_value=mock LIVE_TRADING_ENABLED=false I_ACCEPT_LIVE_TRADING=false ENABLE_POLYMARKET_TRADING=false ENABLE_KALSHI_TRADING=false
+01:15:13.040471  INFO  Fair value: MOCK (offline) — estimates are labeled [MOCK], not real model output
+01:15:13.040472  INFO  Configuration loaded
+01:15:13.153127  INFO  All components initialized
+01:15:13.153146  INFO  Preflight: paper mode (no live order path armed)
+01:15:13.382586  INFO  Kalshi scan skipped (no API credentials configured — OK for paper)
+01:15:13.382606  INFO  Scanned 100 markets
+01:15:13.382616  INFO  15 liquid markets evaluated (>$10000, capped at 15)
+01:15:13.382624  INFO  Opportunity: Xi Jinping out before 2027? [polymarket/0xa467…43b7] | Fair: 13.33% | Price: 1.70% | Edge: 11.63% | MOCK
+01:15:13.383436  INFO  PAPER trade: Xi Jinping out before 2027? [polymarket/0xa467…43b7] | Size: $2.98 | Side: YES
+01:15:13.383449  INFO  Opportunity: Will Stephen A. Smith win the 2028 Democratic p… [polymarket/0xc8f1…2e47] | Fair: 8.95% | Price: 0.15% | Edge: 8.80% | MOCK
+01:15:13.383784  INFO  PAPER trade: Will Stephen A. Smith win the 2028 Democratic p… [polymarket/0xc8f1…2e47] | Size: $2.98 | Side: YES
+01:15:13.383792  INFO  Opportunity: Will Raphael Warnock win the 2028 Democratic pr… [polymarket/0xdce8…f264] | Fair: 11.65% | Price: 3.65% | Edge: 8.00% | MOCK
+01:15:13.384122  INFO  PAPER trade: Will Raphael Warnock win the 2028 Democratic pr… [polymarket/0xdce8…f264] | Size: $2.98 | Side: YES
+01:15:13.384126  INFO  Opportunity: Will Cory Booker win the 2028 Democratic presid… [polymarket/0x1970…94c2] | Fair: 11.32% | Price: 0.75% | Edge: 10.57% | MOCK
+01:15:13.386167  INFO  PAPER trade: Will Cory Booker win the 2028 Democratic presid… [polymarket/0x1970…94c2] | Size: $2.98 | Side: YES
+01:15:13.386505  INFO  Cycle complete: 4 opportunities, 4 trades executed
+
+# demo stopped after one paper cycle (LIVE_TRADING_ENABLED=false)

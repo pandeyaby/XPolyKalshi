@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1004" height="620" viewBox="0 0 1004 620">
+<rect width="100%" height="100%" fill="#121418" rx="8"/>
+<rect x="8" y="8" width="988" height="604" fill="#181b21" rx="8"/>
+<text x="28" y="28" fill="#788291" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">XPolyKalshi — paper demo (no trading credentials)</text>
+<text x="28" y="52" fill="#d2dae2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">01:15:13.040414  INFO  XPolyKalshi starting...</text>
+<text x="28" y="70" fill="#6ec88c" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">01:15:13.040467  INFO  PAPER MODE ACTIVE — no live orders will be placed</text>
+<text x="28" y="88" fill="#d2dae2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">01:15:13.040469  INFO  mode=PAPER fair_value=mock LIVE_TRADING_ENABLED=false I_ACCEPT_LIVE_TRADING=false</text>
+<text x="28" y="106" fill="#d2dae2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">    ENABLE_POLYMARKET_TRADING=false ENABLE_KALSHI_TRADING=false</text>
+<text x="28" y="124" fill="#e6b45a" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">01:15:13.040471  INFO  Fair value: MOCK (offline) — estimates are labeled [MOCK], not real model output</text>
+<text x="28" y="142" fill="#d2dae2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">01:15:13.040472  INFO  Configuration loaded</text>
+<text x="28" y="160" fill="#d2dae2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">01:15:13.153127  INFO  All components initialized</text>
+<text x="28" y="178" fill="#d2dae2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">01:15:13.153146  INFO  Preflight: paper mode (no live order path armed)</text>
+<text x="28" y="196" fill="#d2dae2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">01:15:13.382586  INFO  Kalshi scan skipped (no API credentials configured — OK for paper)</text>
+<text x="28" y="214" fill="#78bed2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">01:15:13.382606  INFO  Scanned 100 markets</text>
+<text x="28" y="232" fill="#78bed2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">01:15:13.382616  INFO  15 liquid markets evaluated (&gt;$10000, capped at 15)</text>
+<text x="28" y="250" fill="#78bed2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">01:15:13.382624  INFO  Opportunity: Xi Jinping out before 2027? [polymarket/0xa467…43b7] | Fair: 13.33% |</text>
+<text x="28" y="268" fill="#e6b45a" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">    Price: 1.70% | Edge: 11.63% | MOCK</text>
+<text x="28" y="286" fill="#6ec88c" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">01:15:13.383436  INFO  PAPER trade: Xi Jinping out before 2027? [polymarket/0xa467…43b7] | Size: $2.98 |</text>
+<text x="28" y="304" fill="#d2dae2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">    Side: YES</text>
+<text x="28" y="322" fill="#78bed2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">01:15:13.383449  INFO  Opportunity: Will Stephen A. Smith win the 2028 Democratic p…</text>
+<text x="28" y="340" fill="#e6b45a" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">    [polymarket/0xc8f1…2e47] | Fair: 8.95% | Price: 0.15% | Edge: 8.80% | MOCK</text>
+<text x="28" y="358" fill="#6ec88c" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">01:15:13.383784  INFO  PAPER trade: Will Stephen A. Smith win the 2028 Democratic p…</text>
+<text x="28" y="376" fill="#d2dae2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">    [polymarket/0xc8f1…2e47] | Size: $2.98 | Side: YES</text>
+<text x="28" y="394" fill="#78bed2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">01:15:13.383792  INFO  Opportunity: Will Raphael Warnock win the 2028 Democratic pr…</text>
+<text x="28" y="412" fill="#e6b45a" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">    [polymarket/0xdce8…f264] | Fair: 11.65% | Price: 3.65% | Edge: 8.00% | MOCK</text>
+<text x="28" y="430" fill="#6ec88c" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">01:15:13.384122  INFO  PAPER trade: Will Raphael Warnock win the 2028 Democratic pr…</text>
+<text x="28" y="448" fill="#d2dae2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">    [polymarket/0xdce8…f264] | Size: $2.98 | Side: YES</text>
+<text x="28" y="466" fill="#78bed2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">01:15:13.384126  INFO  Opportunity: Will Cory Booker win the 2028 Democratic presid…</text>
+<text x="28" y="484" fill="#e6b45a" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">    [polymarket/0x1970…94c2] | Fair: 11.32% | Price: 0.75% | Edge: 10.57% | MOCK</text>
+<text x="28" y="502" fill="#6ec88c" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">01:15:13.386167  INFO  PAPER trade: Will Cory Booker win the 2028 Democratic presid…</text>
+<text x="28" y="520" fill="#d2dae2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">    [polymarket/0x1970…94c2] | Size: $2.98 | Side: YES</text>
+<text x="28" y="538" fill="#d2dae2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">01:15:13.386505  INFO  Cycle complete: 4 opportunities, 4 trades executed</text>
+<text x="28" y="556" fill="#d2dae2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12"></text>
+<text x="28" y="574" fill="#788291" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12"># demo stopped after one paper cycle (LIVE_TRADING_ENABLED=false)</text>
+<text x="28" y="602" fill="#788291" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">LIVE_TRADING_ENABLED=false · FAIR_VALUE_MODE=mock · paper-* fills only</text>
+</svg>

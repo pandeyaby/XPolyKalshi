@@ -25,6 +25,58 @@ pub enum Platform {
     Kalshi,
 }
 
+impl Platform {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Platform::Polymarket => "polymarket",
+            Platform::Kalshi => "kalshi",
+        }
+    }
+}
+
+/// Shorten a market id for logs (e.g. `0xa467…e743`).
+pub fn short_market_id(id: &str) -> String {
+    let id = id.trim();
+    if id.len() <= 12 {
+        return id.to_string();
+    }
+    if id.starts_with("0x") && id.len() >= 10 {
+        return format!("{}…{}", &id[..6], &id[id.len() - 4..]);
+    }
+    format!("{}…{}", &id[..4], &id[id.len() - 4..])
+}
+
+/// Truncate on Unicode char boundaries; append ellipsis when shortened.
+pub fn truncate_title(title: &str, max_chars: usize) -> String {
+    let trimmed = title.trim();
+    if max_chars == 0 {
+        return String::new();
+    }
+    let count = trimmed.chars().count();
+    if count <= max_chars {
+        return trimmed.to_string();
+    }
+    let take = max_chars.saturating_sub(1);
+    let mut out: String = trimmed.chars().take(take).collect();
+    out.push('…');
+    out
+}
+
+/// Human-readable log label: truncated title + venue + short id.
+pub fn format_market_label(market: &Market) -> String {
+    let title = truncate_title(&market.title, 48);
+    let title = if title.is_empty() {
+        "(untitled)".to_string()
+    } else {
+        title
+    };
+    format!(
+        "{title} [{}/{}]",
+        market.platform.as_str(),
+        short_market_id(&market.id)
+    )
+}
+
 pub struct MarketScanner {
     config: MarketConfig,
     client: Client,
@@ -352,6 +404,33 @@ mod tests {
         assert!((markets[0].volume - 15000.5).abs() < 1e-6);
         assert!((markets[0].current_price - 0.42).abs() < 1e-6);
         assert_eq!(markets[0].token_id.as_deref(), Some("tok1"));
+    }
+
+    #[test]
+    fn market_label_is_readable() {
+        let market = Market {
+            id: "0xa467b14d51f01b957109d9cbb1d6c124fab2a089d52ed8f471d23c2812e743b7".into(),
+            token_id: None,
+            platform: Platform::Polymarket,
+            title: "Xi Jinping out before 2027?".into(),
+            category: "uncategorized".into(),
+            volume: 1.0,
+            current_price: 0.02,
+            liquidity: 1.0,
+            end_date: 0,
+            outcomes: vec![],
+        };
+        let label = format_market_label(&market);
+        assert_eq!(
+            label,
+            "Xi Jinping out before 2027? [polymarket/0xa467…43b7]"
+        );
+    }
+
+    #[test]
+    fn truncate_title_respects_char_boundary() {
+        assert_eq!(truncate_title("abcdef", 10), "abcdef");
+        assert_eq!(truncate_title("abcdefghij", 5), "abcd…");
     }
 
     #[test]

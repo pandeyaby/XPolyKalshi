@@ -1,257 +1,205 @@
-# Prediction Market Trading Bot
+# XPolyKalshi
 
-Autonomous AI trading agent for Polymarket and Kalshi prediction markets.
+[![CI](https://github.com/pandeyaby/XPolyKalshi/actions/workflows/ci.yml/badge.svg)](https://github.com/pandeyaby/XPolyKalshi/actions/workflows/ci.yml)
 
-## Status
+Rust + Docker trading bot that scans **Polymarket** (Gamma) and optionally **Kalshi**, estimates fair value, and paper-simulates or (only when explicitly armed) places trades.
 
-**Phase:** Initial Development  
-**Created:** 2026-02-10  
-**Author:** RAX (OpenClaw Agent)
+**Default is paper mode.** No wallet private key, Kalshi trading credentials, or Anthropic key are required for the keyless demo (`FAIR_VALUE_MODE=mock`).
 
-### Completed
-- ✅ Blueprint (SKILL.md)
-- ✅ System audit (../SYSTEM-AUDIT.md)
-- ✅ Rust project structure
-- ✅ Main event loop (src/main.rs)
-- ✅ Cargo dependencies
+> **Not financial advice.** Prediction-market trading can lose real money. This software is experimental. Use at your own risk. See [Disclaimer](#disclaimer--use-at-your-own-risk).
 
-### In Progress
-- 🔨 Module implementations (config, market, strategy, etc.)
-- 🔨 API integrations (Polymarket, Kalshi, Claude)
-- 🔨 Test suite
-- 🔨 Deployment scripts
+## Paper demo
 
-### Todo
-- ⏳ Complete Rust modules
-- ⏳ Docker setup
-- ⏳ VPS deployment
-- ⏳ Paper trading (48h simulation)
-- ⏳ Live launch ($50 bankroll)
+Keyless paper run (no trading credentials) scanning live Gamma markets with offline **MOCK** fair value and synthetic `paper-*` fills:
 
-## Quick Start
+![Paper demo terminal output](docs/paper-demo.png)
 
-### Prerequisites
-```bash
-# Install Rust
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+Static SVG: [`docs/paper-demo.svg`](docs/paper-demo.svg) · transcript: [`docs/paper-demo.txt`](docs/paper-demo.txt)
 
-# Install Docker
-# (platform-specific - see https://docs.docker.com/get-docker/)
-```
+## What it does today
 
-### Build
-```bash
-cargo build --release
-```
+| Capability | Status |
+|---|---|
+| Polymarket Gamma market scan (public HTTP) | Working |
+| Null/`uncategorized` Gamma categories | Working |
+| Offline mock fair value (`FAIR_VALUE_MODE=mock`) | Working |
+| Claude ensemble fair value (`FAIR_VALUE_MODE=claude`) | Working (needs `ANTHROPIC_API_KEY`) |
+| Paper fills (`paper-<uuid>`, no order APIs) | Working |
+| Kalshi market scan / live orders | Requires Kalshi API key + PEM; **trading default OFF** |
+| Live Polymarket order signing (EIP-712) | **Not built** (intentionally blocked) |
+| Backtest harness | **Not built** |
+| Dashboard UI | **Not built** |
 
-### Configure
-```bash
-cp .env.example .env
-# Edit .env with your API keys
-```
-
-### Run (Paper Mode)
-```bash
-cargo run --release -- --mode=paper
-```
-
-### Deploy to VPS
-```bash
-./scripts/deploy.sh
-```
+Binary: `bot` (`src/main.rs`). Toolchain: Rust **1.100.0** (`rust-toolchain.toml`).
 
 ## Architecture
 
-See `SKILL.md` for full details.
+```mermaid
+flowchart TD
+  subgraph inputs [Inputs]
+    Gamma[Polymarket Gamma HTTP]
+    KalshiAPI[Kalshi API optional]
+    FV[Fair value: mock or Claude]
+  end
 
-**Core Loop:**
-1. Scan 500-1000 markets (WebSocket + API)
-2. Estimate fair value (Claude ensemble)
-3. Detect mispricing (>8% threshold)
-4. Size position (Kelly, 6% cap)
-5. Execute (atomic, MEV-safe)
-6. Log & monitor (SQLite + Telegram)
+  subgraph loop [Main loop]
+    Scan[MarketScanner]
+    Edge[Mispricing filter]
+    Risk[RiskManager Kelly / drawdown]
+    Exec[TradeExecutor]
+  end
 
-## Modules
+  subgraph sinks [Persistence / alerts]
+    DB[(SQLite trades.db)]
+    TG[Telegram optional]
+  end
 
-| Module | Purpose | Status |
-|--------|---------|--------|
-| `config` | Load .env, validate settings | 📝 TODO |
-| `market` | Scan Polymarket/Kalshi APIs | 📝 TODO |
-| `strategy` | Fair value via Claude + data | 📝 TODO |
-| `execution` | Execute trades (EIP-712, etc.) | 📝 TODO |
-| `risk` | Kelly sizing, drawdown checks | 📝 TODO |
-| `database` | SQLite logging | 📝 TODO |
-| `monitoring` | Telegram alerts | 📝 TODO |
-
-## APIs Required
-
-| Service | Purpose | Cost |
-|---------|---------|------|
-| **Polymarket** | Trade execution | Free (gas covered) |
-| **Kalshi** | Trade execution | Free + trading fees |
-| **Claude** | Fair value estimation | ~$2-5/day |
-| **NOAA** | Weather data | Free (or paid for premium) |
-| **ESPN** | Sports stats | Free (scraping) |
-| **Dune** | Crypto on-chain | Free tier |
-| **Telegram** | Alerts | Free |
-
-## Costs & Revenue
-
-### Fixed Costs
-- VPS: $5-10/month
-- Claude API: ~$2-5/day
-- **Total: ~$65-160/month**
-
-### Revenue Target
-- Break even: >$65/month ($2.17/day)
-- Profitable: >$200/month ($6.67/day)
-- Scalable: >$500/month ($16.67/day)
-
-### Bankroll
-- Initial: $50 USDC (Polymarket) + $50 USD (Kalshi) = $100
-- Shutdown: $0 balance
-- Max drawdown: 20% ($80 threshold)
-
-## Deployment
-
-### Recommended VPS
-- **Provider:** DigitalOcean, Linode, or AWS Lightsail
-- **Region:** us-east-1 (near exchanges)
-- **Specs:** 2 vCPU, 4GB RAM, 50GB SSD
-- **Cost:** $5-10/month
-
-### Deploy Steps
-```bash
-# 1. Provision VPS
-doctl compute droplet create prediction-bot \
-  --region nyc1 \
-  --size s-2vcpu-4gb \
-  --image ubuntu-22-04-x64
-
-# 2. SSH and setup
-ssh root@<droplet-ip>
-curl -sSL https://raw.githubusercontent.com/repo/deploy.sh | bash
-
-# 3. Configure
-nano /opt/prediction-bot/.env
-
-# 4. Start
-docker-compose up -d
-
-# 5. Monitor
-docker logs -f prediction-bot
+  Gamma --> Scan
+  KalshiAPI -.-> Scan
+  Scan --> Edge
+  FV --> Edge
+  Edge --> Risk
+  Risk --> Exec
+  Exec -->|paper-* fills by default| DB
+  Exec -.->|only if live triple-gate armed| KalshiAPI
+  Exec --> TG
+  DB --> TG
 ```
 
-## Testing
+**Cycle:** scan → liquidity filter → fair value → edge threshold → Kelly size → execute (paper or live) → log.
 
-### Unit Tests
+## Quickstart — keyless paper demo
+
+### Prerequisites
+
+- Rust 1.100.0 (auto via `rust-toolchain.toml` + rustup), **or** Docker
+- Network access to `https://gamma-api.polymarket.com` (public; no auth)
+
+### Cargo
+
 ```bash
-cargo test
+# No .env required for paper + mock
+export LIVE_TRADING_ENABLED=false
+export FAIR_VALUE_MODE=mock
+export POLYMARKET_API_URL=https://gamma-api.polymarket.com
+export ENABLE_TELEGRAM_NOTIFICATIONS=false
+export DATABASE_PATH=./data/trades.db
+export SCAN_INTERVAL_SECONDS=30
+export MAX_MARKETS_PER_CYCLE=15
+mkdir -p data
+
+cargo run --release --locked
 ```
 
-### Paper Trading (48h simulation)
+You should see `XPolyKalshi starting...`, `PAPER MODE ACTIVE`, `Fair value: MOCK`, scanned markets, and readable `PAPER trade: <title> [polymarket/0x…]` lines. Stop with Ctrl-C.
+
+### Docker
+
 ```bash
-cargo run --release -- --mode=paper --duration=48h
+docker build -t xpolykalshi:local .
+docker run --rm \
+  -e LIVE_TRADING_ENABLED=false \
+  -e FAIR_VALUE_MODE=mock \
+  -e POLYMARKET_API_URL=https://gamma-api.polymarket.com \
+  -e ENABLE_TELEGRAM_NOTIFICATIONS=false \
+  -e DATABASE_PATH=/data/trades.db \
+  -e SCAN_INTERVAL_SECONDS=30 \
+  -v "$(pwd)/data:/data" \
+  xpolykalshi:local
 ```
 
-### Backtest (1000 scenarios)
+`Dockerfile` defaults `LIVE_TRADING_ENABLED=false`. Optional Compose (`docker-compose.yml`) expects a local `.env` — copy from `.env.example` and keep live flags off.
+
+### Claude fair value (optional)
+
 ```bash
-cargo run --release -- --mode=backtest --scenarios=1000
+export FAIR_VALUE_MODE=claude
+export ANTHROPIC_API_KEY=...   # never commit this
+cargo run --release --locked
 ```
 
-## Monitoring
+## Configuration
 
-### Dashboard
-http://<vps-ip>:3000
+Synced with [`.env.example`](.env.example). Copy only if you need overrides:
 
-### Telegram Alerts
-- Trade executions
-- Profit/loss updates
-- Anomaly detections
-- Shutdown notifications
-
-### Logs
 ```bash
-# View logs
-docker logs -f prediction-bot
-
-# Database
-sqlite3 /data/trades.db
+cp .env.example .env   # then edit; never commit .env
 ```
 
-## Risk Management
+There is **no** `MODE=production` / CLI `--mode=paper` flag. Mode is controlled by env vars below.
 
-| Control | Value | Action |
-|---------|-------|--------|
-| Max Drawdown | 20% | Halt trading |
-| Min Mispricing | 8% | Skip opportunity |
-| Max Position Size | 6% bankroll | Kelly cap |
-| Min Market Volume | $10k | Liquidity filter |
-| Survival Mode | <$10 balance | >15% edge, <2% size |
+| Variable | Default | Purpose |
+|---|---|---|
+| `LIVE_TRADING_ENABLED` | `false` | Master live switch |
+| `I_ACCEPT_LIVE_TRADING` | `false` | Explicit live acknowledgement (`true`) |
+| `LIVE_TRADING_ACK` | _(unset)_ | Alternate ack: must equal `I_ACCEPT_LIVE_TRADING` |
+| `ENABLE_POLYMARKET_TRADING` | `false` | Per-venue opt-in (live Polymarket still blocked in code) |
+| `ENABLE_KALSHI_TRADING` | `false` | Per-venue opt-in (**default OFF**) |
+| `FAIR_VALUE_MODE` | `mock` if no Anthropic key, else `claude` | `mock` \| `claude` |
+| `ANTHROPIC_API_KEY` | _(empty)_ | Required only for `claude` mode |
+| `POLYMARKET_API_URL` | `https://gamma-api.polymarket.com` | Gamma base URL |
+| `KALSHI_API_BASE_URL` | `https://api.kalshi.com` | Kalshi base URL |
+| `KALSHI_API_KEY_ID` / `KALSHI_PRIVATE_KEY_PATH` | _(empty)_ | Kalshi auth (live / authenticated scan) |
+| `POLYGON_RPC_URL` / `POLYMARKET_WALLET_PRIVATE_KEY` | _(empty)_ | Required only for live Polymarket validation |
+| `POLYMARKET_USER_API_*` / `POLYMARKET_FUNDER_ADDRESS` | _(empty)_ | CLOB user creds for live Polymarket |
+| `MIN_MARKET_VOLUME` | `10000` | Liquidity filter (USD) |
+| `MIN_MISPRICING_THRESHOLD` | `0.08` | Min \|fair − mid\| |
+| `MAX_MARKETS_PER_CYCLE` | `25` | Cap markets evaluated per cycle |
+| `INCLUDE_UNCATEGORIZED_MARKETS` | `true` | Keep Gamma `category: null` markets |
+| `SCAN_INTERVAL_SECONDS` | `300` | Loop interval |
+| `INITIAL_BANKROLL` | `50` | Paper / risk baseline (USD) |
+| `MAX_DRAWDOWN` | `0.20` | Shutdown threshold |
+| `KELLY_CAP` | `0.06` | Max fraction of bankroll |
+| `MAX_CONCURRENT_POSITIONS` | `10` | Position count cap |
+| `DATABASE_PATH` | `./data/trades.db` | SQLite path |
+| `ENABLE_TELEGRAM_NOTIFICATIONS` | `false` | Telegram alerts |
+| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | _(empty)_ | Telegram creds |
 
-## Edge Cases Handled
+## Live mode gating (and risks)
 
-- ✅ Latency / Front-running
-- ✅ Multi-leg legging
-- ✅ Data staleness
-- ✅ Insider activity spikes
-- ✅ Resolution mismatches
-- ✅ Backtesting gaps
-- ✅ Regulatory/outages
-- ✅ Overfitting (ensemble)
+Real orders are allowed for a venue only when **all three** are true:
 
-## Legal & Ethical
+1. `LIVE_TRADING_ENABLED=true`
+2. Acknowledgement: `I_ACCEPT_LIVE_TRADING=true` **or** `LIVE_TRADING_ACK=I_ACCEPT_LIVE_TRADING`
+3. Per-venue opt-in: `ENABLE_KALSHI_TRADING=true` and/or `ENABLE_POLYMARKET_TRADING=true`
 
-- ✅ Complies with Polymarket/Kalshi ToS
-- ✅ CFTC regulations (Kalshi US-only)
-- ✅ No front-running/manipulation
-- ✅ Transparent logging
-- ✅ Respects API rate limits
+`ENABLE_KALSHI_TRADING` defaults to **`false`**. Missing ack fails config validation when live is on. Execution also re-checks the triple gate before any non-paper path and does not load Kalshi PEM keys unless Kalshi live is fully armed.
 
-## Support
+**Startup logs (loud):**
 
-### Issues
-Check logs first:
+- Paper: `PAPER MODE ACTIVE — no live orders will be placed` plus `mode=PAPER fair_value=... LIVE_TRADING_ENABLED=... I_ACCEPT_LIVE_TRADING=... ENABLE_*=...`
+- Live armed: banner `LIVE TRADING ARMED` / `Real money orders possible`
+- Live without ack: warning that orders stay paper (`BLOCKED_LIVE_NO_ACK`)
+
+**Risks:** live Kalshi can place real orders; live Polymarket signing is not implemented and will error if armed; secrets in env can be leaked via process dumps or misconfigured logs — never commit keys; mock fair value is **not** a trading signal.
+
+## Disclaimer / use at your own risk
+
+This project is **not financial advice**. It does not guarantee profits. Markets can gap, APIs can fail, and models (including Claude) can be wrong. You are solely responsible for compliance with exchange terms, local law (including Kalshi US eligibility), tax reporting, and any capital you choose to risk. The authors and contributors accept **no liability** for losses or damages arising from use of this software. Prefer paper / mock mode unless you fully understand the live path.
+
+## Roadmap
+
+| Item | Status |
+|---|---|
+| Keyless paper demo + mock FV | Done |
+| Build / Docker / CI | Done |
+| Stricter live triple-gate | Done |
+| Backtest / scenario harness | **Not yet built** |
+| Web dashboard | **Not yet built** |
+| Live Polymarket EIP-712 execution | **Not yet built** |
+| License choice | **TBD (owner deciding)** — see below |
+
+## License
+
+**License TBD** — the repository owner is choosing a license. No `LICENSE` file is included yet. Do not assume open-source rights beyond GitHub’s default terms for viewing this repo until a license is added.
+
+## Development
+
 ```bash
-docker logs prediction-bot | tail -100
+cargo fmt --all -- --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+docker build -t xpolykalshi:local .
 ```
 
-### Debug with Claude
-```bash
-# Get error context
-docker logs prediction-bot > /tmp/bot-logs.txt
-
-# Query Claude
-curl -X POST https://api.anthropic.com/v1/messages \
-  -H "x-api-key: $ANTHROPIC_API_KEY" \
-  -H "content-type: application/json" \
-  -d '{
-    "model": "claude-sonnet-4-5",
-    "messages": [{
-      "role": "user",
-      "content": "Debug prediction market bot error: <paste logs>"
-    }]
-  }'
-```
-
-## Next Steps
-
-1. **Complete Rust modules** (config, market, strategy, etc.)
-2. **Test locally** with paper mode
-3. **Deploy to VPS** ($5/month DigitalOcean)
-4. **Fund wallets** ($50 each platform)
-5. **Launch & monitor** (48h paper → live)
-
-## Resources
-
-- Blueprint: `SKILL.md`
-- System Audit: `../SYSTEM-AUDIT.md`
-- Cost Optimization: `../COST-OPTIMIZATION.md`
-- Polymarket Docs: https://docs.polymarket.com/
-- Kalshi Docs: https://trading-api.readme.io/
-- Claude API: https://docs.anthropic.com/
-
----
-
-**Built by RAX** | Powered by OpenClaw + Claude Sonnet
+CI (GitHub Actions): `fmt` → `clippy -D warnings` → `test` on every push/PR. No secrets; the bot is never run live in CI.
