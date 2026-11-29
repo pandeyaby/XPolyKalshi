@@ -1,4 +1,4 @@
-use crate::config::ExecutionConfig;
+use crate::config::{live_orders_allowed_for_venue, ExecutionConfig};
 use crate::kalshi::KalshiAuth;
 use crate::market::{Market, Platform};
 use crate::risk::TradeSide;
@@ -35,6 +35,7 @@ pub struct TradeExecutor {
     client: Client,
     kalshi_auth: Option<KalshiAuth>,
     live_trading_enabled: bool,
+    live_trading_ack: bool,
 }
 
 impl TradeExecutor {
@@ -43,18 +44,26 @@ impl TradeExecutor {
         kalshi_api_key_id: String,
         kalshi_private_key_path: &str,
         live_trading_enabled: bool,
+        live_trading_ack: bool,
     ) -> Result<Self> {
         let client = Client::builder()
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(config.request_timeout_seconds))
             .build()?;
-        let kalshi_auth = if kalshi_api_key_id.is_empty() || kalshi_private_key_path.is_empty() {
-            None
-        } else {
+        // Never load private keys unless live trading is fully armed for Kalshi.
+        let kalshi_auth = if live_orders_allowed_for_venue(
+            live_trading_enabled,
+            live_trading_ack,
+            config.enable_kalshi_trading,
+        ) && !kalshi_api_key_id.is_empty()
+            && !kalshi_private_key_path.is_empty()
+        {
             Some(KalshiAuth::from_pem_file(
                 kalshi_api_key_id,
                 kalshi_private_key_path,
             )?)
+        } else {
+            None
         };
 
         Ok(Self {
@@ -62,6 +71,7 @@ impl TradeExecutor {
             client,
             kalshi_auth,
             live_trading_enabled,
+            live_trading_ack,
         })
     }
 
@@ -77,32 +87,34 @@ impl TradeExecutor {
             TradeSide::No
         };
 
-        if !self.live_trading_enabled {
+        let venue_enabled = match market.platform {
+            Platform::Polymarket => self.config.enable_polymarket_trading,
+            Platform::Kalshi => self.config.enable_kalshi_trading,
+        };
+
+        // Defense in depth: paper-simulate unless live + ack + venue are all set.
+        if !live_orders_allowed_for_venue(
+            self.live_trading_enabled,
+            self.live_trading_ack,
+            venue_enabled,
+        ) {
             return Ok(self.simulate_trade(market, side, size_usd));
         }
 
         let trade = match market.platform {
             Platform::Polymarket => {
-                if !self.config.enable_polymarket_trading {
-                    anyhow::bail!("Polymarket trading disabled by configuration");
-                }
                 self.execute_polymarket_trade(market, side, size_usd)
                     .await?
             }
-            Platform::Kalshi => {
-                if !self.config.enable_kalshi_trading {
-                    anyhow::bail!("Kalshi trading disabled by configuration");
-                }
-                self.execute_kalshi_trade(market, side, size_usd).await?
-            }
+            Platform::Kalshi => self.execute_kalshi_trade(market, side, size_usd).await?,
         };
 
         Ok(trade)
     }
 
     pub async fn fetch_live_balances(&self) -> Result<(f64, f64)> {
-        if !self.live_trading_enabled {
-            anyhow::bail!("live balance fetch requested while live trading is disabled");
+        if !self.live_trading_enabled || !self.live_trading_ack {
+            anyhow::bail!("live balance fetch requested while live trading is not fully armed");
         }
 
         let poly_balance = 0.0;
