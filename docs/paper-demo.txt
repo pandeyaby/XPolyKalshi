@@ -1,0 +1,21 @@
+01:10:10.263761  INFO  🤖 RAX Prediction Market Bot starting...
+01:10:10.263829  INFO  🧪 PAPER MODE ACTIVE — no live orders will be placed
+01:10:10.263831  INFO  mode=PAPER fair_value=mock LIVE_TRADING_ENABLED=false I_ACCEPT_LIVE_TRADING=false ENABLE_POLYMARKET_TRADING=false ENABLE_KALSHI_TRADING=false
+01:10:10.263833  INFO  Fair value: MOCK (offline) — estimates are labeled [MOCK], not real model output
+01:10:10.263835  INFO  ✅ Configuration loaded
+01:10:10.382693  INFO  ✅ All components initialized
+01:10:10.382709  INFO  🧪 Preflight: paper mode (no live order path armed)
+01:10:10.642855  INFO  Kalshi scan skipped (no API credentials configured — OK for paper)
+01:10:10.642875  INFO  📊 Scanned 100 markets
+01:10:10.642885  INFO  💧 15 liquid markets evaluated (>$10000, capped at 15)
+01:10:10.642892  INFO  🎯 Opportunity: 0xa467b14d51f01b957109d9cbb1d6c124fab2a089d52ed8f471d23c2812e743b7 | Fair: 13.33% | Price: 1.70% | Edge: 11.63% | MOCK
+01:10:10.644213  INFO  ✅ PAPER trade: 0xa467b14d51f01b957109d9cbb1d6c124fab2a089d52ed8f471d23c2812e743b7 | Size: $2.98 | Side: YES
+01:10:10.644224  INFO  🎯 Opportunity: 0xc8f1cf5d4f26e0fd9c8fe89f2a7b3263b902cf14fde7bfccef525753bb492e47 | Fair: 8.95% | Price: 0.15% | Edge: 8.80% | MOCK
+01:10:10.645968  INFO  ✅ PAPER trade: 0xc8f1cf5d4f26e0fd9c8fe89f2a7b3263b902cf14fde7bfccef525753bb492e47 | Size: $2.98 | Side: YES
+01:10:10.645978  INFO  🎯 Opportunity: 0xdce84960dce38aa4a5800a5eba7c9ac34d2ce49ba9d44c42572c472d468af264 | Fair: 11.65% | Price: 3.65% | Edge: 8.00% | MOCK
+01:10:10.646582  INFO  ✅ PAPER trade: 0xdce84960dce38aa4a5800a5eba7c9ac34d2ce49ba9d44c42572c472d468af264 | Size: $2.98 | Side: YES
+01:10:10.646585  INFO  🎯 Opportunity: 0x1970bcce75e3674660917ae4685b433a9b1e0152d810a8d7c346dfd5e00694c2 | Fair: 11.32% | Price: 0.75% | Edge: 10.57% | MOCK
+01:10:10.646893  INFO  ✅ PAPER trade: 0x1970bcce75e3674660917ae4685b433a9b1e0152d810a8d7c346dfd5e00694c2 | Size: $2.98 | Side: YES
+01:10:10.647134  INFO  ✅ Cycle complete: 4 opportunities, 4 trades executed
+
+# demo stopped after one paper cycle (LIVE_TRADING_ENABLED=false)
