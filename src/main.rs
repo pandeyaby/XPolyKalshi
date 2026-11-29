@@ -1,23 +1,22 @@
 use anyhow::Result;
-use tracing::{info, error};
-use tracing_subscriber;
+use tracing::{error, info};
 
 mod config;
-mod market;
-mod strategy;
-mod execution;
-mod risk;
 mod database;
-mod monitoring;
+mod execution;
 mod kalshi;
+mod market;
+mod monitoring;
+mod risk;
+mod strategy;
 
 use config::BotConfig;
-use market::MarketScanner;
-use strategy::FairValueEngine;
-use execution::TradeExecutor;
-use risk::RiskManager;
 use database::Database;
+use execution::TradeExecutor;
+use market::MarketScanner;
 use monitoring::TelegramMonitor;
+use risk::RiskManager;
+use strategy::FairValueEngine;
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -36,7 +35,8 @@ async fn main() -> Result<()> {
 
     // Initialize components
     let db = Database::new(&config.database_path).await?;
-    db.ensure_initial_balance(expected_initial_total(&config)).await?;
+    db.ensure_initial_balance(expected_initial_total(&config))
+        .await?;
     let monitor = TelegramMonitor::new(config.telegram.clone())?;
     let scanner = MarketScanner::new(config.markets.clone())?;
     let fair_value = FairValueEngine::new(config.claude.clone())?;
@@ -60,9 +60,8 @@ async fn main() -> Result<()> {
     monitor.notify("🚀 Bot started successfully").await?;
 
     // Main event loop
-    let mut interval = tokio::time::interval(
-        std::time::Duration::from_secs(config.scan_interval_seconds)
-    );
+    let mut interval =
+        tokio::time::interval(std::time::Duration::from_secs(config.scan_interval_seconds));
 
     loop {
         interval.tick().await;
@@ -74,8 +73,10 @@ async fn main() -> Result<()> {
             &risk_manager,
             &db,
             &monitor,
-            &config
-        ).await {
+            &config,
+        )
+        .await
+        {
             Ok(summary) => {
                 info!("✅ Cycle complete: {}", summary);
             }
@@ -88,7 +89,9 @@ async fn main() -> Result<()> {
         // Check shutdown conditions
         if should_shutdown(&db, &config).await? {
             info!("🛑 Shutdown condition met");
-            monitor.notify("⛔ Bot shutting down (balance exhausted)").await?;
+            monitor
+                .notify("⛔ Bot shutting down (balance exhausted)")
+                .await?;
             break;
         }
     }
@@ -117,8 +120,12 @@ async fn run_cycle(
         .into_iter()
         .filter(|m| m.volume > config.min_market_volume)
         .collect();
-    
-    info!("💧 {} liquid markets (>${})", liquid_markets.len(), config.min_market_volume);
+
+    info!(
+        "💧 {} liquid markets (>${})",
+        liquid_markets.len(),
+        config.min_market_volume
+    );
     let liquid_market_count = liquid_markets.len();
 
     let mut opportunities = 0;
@@ -131,7 +138,7 @@ async fn run_cycle(
 
         // 4. Detect mispricing
         let mispricing = (fair_value_result.probability - market.current_price).abs();
-        
+
         if mispricing < config.min_mispricing_threshold {
             continue; // Not enough edge
         }
@@ -147,11 +154,8 @@ async fn run_cycle(
 
         // 5. Risk checks
         let balance = db.get_total_balance().await?;
-        let position_size = risk_manager.calculate_position_size(
-            balance,
-            &market,
-            &fair_value_result
-        )?;
+        let position_size =
+            risk_manager.calculate_position_size(balance, &market, &fair_value_result)?;
 
         if position_size == 0.0 || !risk_manager.check_position_limits(open_positions) {
             info!("⏭️  Skipped (risk checks failed)");
@@ -159,17 +163,24 @@ async fn run_cycle(
         }
 
         // 6. Execute trade
-        match executor.execute_trade(&market, &fair_value_result, position_size).await {
+        match executor
+            .execute_trade(&market, &fair_value_result, position_size)
+            .await
+        {
             Ok(trade) => {
                 trades_executed += 1;
                 open_positions += 1;
                 db.log_trade(&trade).await?;
-                
+
                 let msg = format!(
                     "✅ Trade: {} | Size: ${:.2} | Side: {}",
                     market.id,
                     position_size,
-                    if fair_value_result.probability > market.current_price { "YES" } else { "NO" }
+                    if fair_value_result.probability > market.current_price {
+                        "YES"
+                    } else {
+                        "NO"
+                    }
                 );
                 monitor.notify(&msg).await?;
             }
@@ -179,12 +190,12 @@ async fn run_cycle(
         }
     }
 
-    db.log_scan(liquid_market_count, opportunities, trades_executed).await?;
+    db.log_scan(liquid_market_count, opportunities, trades_executed)
+        .await?;
 
     Ok(format!(
         "{} opportunities, {} trades executed",
-        opportunities,
-        trades_executed
+        opportunities, trades_executed
     ))
 }
 
@@ -199,34 +210,49 @@ async fn update_balances(
     } else {
         let total = db.get_total_balance().await?;
         // Keep paper mode balance stable unless an external simulator updates it.
-        let poly_enabled: f64 = if config.execution.enable_polymarket_trading { 1.0 } else { 0.0 };
-        let kalshi_enabled: f64 = if config.execution.enable_kalshi_trading { 1.0 } else { 0.0 };
+        let poly_enabled: f64 = if config.execution.enable_polymarket_trading {
+            1.0
+        } else {
+            0.0
+        };
+        let kalshi_enabled: f64 = if config.execution.enable_kalshi_trading {
+            1.0
+        } else {
+            0.0
+        };
         let denom = (poly_enabled + kalshi_enabled).max(1.0);
         db.log_balance(
-            if poly_enabled > 0.0 { total / denom } else { 0.0 },
-            if kalshi_enabled > 0.0 { total / denom } else { 0.0 },
-        ).await?;
+            if poly_enabled > 0.0 {
+                total / denom
+            } else {
+                0.0
+            },
+            if kalshi_enabled > 0.0 {
+                total / denom
+            } else {
+                0.0
+            },
+        )
+        .await?;
     }
     Ok(())
 }
 
 async fn should_shutdown(db: &Database, config: &BotConfig) -> Result<bool> {
     let balance = db.get_total_balance().await?;
-    
+
     if balance <= 0.0 {
         return Ok(true);
     }
 
     // Check max drawdown using persisted initial balance baseline.
-    let initial_balance = db.get_initial_balance().await?
+    let initial_balance = db
+        .get_initial_balance()
+        .await?
         .max(expected_initial_total(config));
     let drawdown = (initial_balance - balance) / initial_balance;
-    
-    if drawdown >= config.risk.max_drawdown {
-        return Ok(true);
-    }
 
-    Ok(false)
+    Ok(drawdown >= config.risk.max_drawdown)
 }
 
 fn expected_initial_total(config: &BotConfig) -> f64 {

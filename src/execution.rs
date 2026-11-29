@@ -1,11 +1,11 @@
-use anyhow::Result;
-use serde::{Deserialize, Serialize};
-use reqwest::Client;
 use crate::config::ExecutionConfig;
 use crate::kalshi::KalshiAuth;
 use crate::market::{Market, Platform};
-use crate::strategy::FairValueEstimate;
 use crate::risk::TradeSide;
+use crate::strategy::FairValueEstimate;
+use anyhow::Result;
+use reqwest::Client;
+use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use uuid::Uuid;
 
@@ -51,7 +51,10 @@ impl TradeExecutor {
         let kalshi_auth = if kalshi_api_key_id.is_empty() || kalshi_private_key_path.is_empty() {
             None
         } else {
-            Some(KalshiAuth::from_pem_file(kalshi_api_key_id, kalshi_private_key_path)?)
+            Some(KalshiAuth::from_pem_file(
+                kalshi_api_key_id,
+                kalshi_private_key_path,
+            )?)
         };
 
         Ok(Self {
@@ -83,7 +86,8 @@ impl TradeExecutor {
                 if !self.config.enable_polymarket_trading {
                     anyhow::bail!("Polymarket trading disabled by configuration");
                 }
-                self.execute_polymarket_trade(market, side, size_usd).await?
+                self.execute_polymarket_trade(market, side, size_usd)
+                    .await?
             }
             Platform::Kalshi => {
                 if !self.config.enable_kalshi_trading {
@@ -144,13 +148,19 @@ impl TradeExecutor {
     ) -> Result<Trade> {
         tracing::info!(
             "Executing Kalshi trade: {} {} contracts @ market",
-            if side == TradeSide::Yes { "BUY YES" } else { "BUY NO" },
+            if side == TradeSide::Yes {
+                "BUY YES"
+            } else {
+                "BUY NO"
+            },
             size_usd
         );
 
         let path = "/trade-api/v2/portfolio/orders";
         let url = format!("{}{}", self.config.kalshi_api_base_url, path);
-        let auth = self.kalshi_auth.as_ref()
+        let auth = self
+            .kalshi_auth
+            .as_ref()
             .ok_or_else(|| anyhow::anyhow!("Kalshi auth is not configured"))?;
         let headers = auth.signed_headers("POST", path)?;
 
@@ -173,7 +183,8 @@ impl TradeExecutor {
             "client_order_id": Uuid::new_v4().to_string(),
         });
 
-        let response = self.client
+        let response = self
+            .client
             .post(&url)
             .header(&headers[0].0, &headers[0].1)
             .header(&headers[1].0, &headers[1].1)
@@ -188,9 +199,10 @@ impl TradeExecutor {
         }
 
         let result: serde_json::Value = response.json().await?;
-        
+
         Ok(Trade {
-            id: result["order"]["order_id"].as_str()
+            id: result["order"]["order_id"]
+                .as_str()
                 .or_else(|| result["order_id"].as_str())
                 .unwrap_or("unknown")
                 .to_string(),
@@ -206,11 +218,14 @@ impl TradeExecutor {
 
     async fn fetch_kalshi_balance(&self) -> Result<f64> {
         let path = "/trade-api/v2/portfolio/balance";
-        let auth = self.kalshi_auth.as_ref()
+        let auth = self
+            .kalshi_auth
+            .as_ref()
             .ok_or_else(|| anyhow::anyhow!("Kalshi auth is not configured"))?;
         let headers = auth.signed_headers("GET", path)?;
         let url = format!("{}{}", self.config.kalshi_api_base_url, path);
-        let response = self.client
+        let response = self
+            .client
             .get(&url)
             .header(&headers[0].0, &headers[0].1)
             .header(&headers[1].0, &headers[1].1)
@@ -224,7 +239,8 @@ impl TradeExecutor {
         }
 
         let payload: serde_json::Value = response.json().await?;
-        let cents = payload["balance"].as_i64()
+        let cents = payload["balance"]
+            .as_i64()
             .or_else(|| payload["cash_balance"].as_i64())
             .unwrap_or(0);
         Ok(cents as f64 / 100.0)

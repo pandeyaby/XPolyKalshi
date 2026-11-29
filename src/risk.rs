@@ -1,14 +1,15 @@
-use anyhow::Result;
-use serde::{Deserialize, Serialize};
 use crate::config::RiskConfig;
 use crate::market::Market;
 use crate::strategy::FairValueEstimate;
+use anyhow::Result;
+use serde::{Deserialize, Serialize};
 
 pub struct RiskManager {
     config: RiskConfig,
     max_concurrent_positions: usize,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct PositionSizingResult {
     pub size_usd: f64,
@@ -65,7 +66,7 @@ impl RiskManager {
         // - b = odds received on the bet (payout ratio - 1)
         // - p = probability of winning
         // - q = probability of losing (1 - p)
-        
+
         let payout_ratio = 1.0 / market_prob; // Implied by market price
         let b = payout_ratio - 1.0;
         let p = fair_prob;
@@ -76,7 +77,10 @@ impl RiskManager {
 
         // Check if in survival mode
         let (min_mispricing, max_size) = if balance < self.config.survival_balance_threshold {
-            (self.config.survival_min_mispricing, self.config.survival_max_position_size)
+            (
+                self.config.survival_min_mispricing,
+                self.config.survival_max_position_size,
+            )
         } else {
             (edge, self.config.kelly_cap)
         };
@@ -93,9 +97,10 @@ impl RiskManager {
         Ok(fee_adjusted_size.max(0.0))
     }
 
+    #[allow(dead_code)]
     pub fn check_drawdown(&self, initial_balance: f64, current_balance: f64) -> Result<bool> {
         let drawdown = (initial_balance - current_balance) / initial_balance;
-        
+
         if drawdown >= self.config.max_drawdown {
             tracing::warn!(
                 "Max drawdown reached: {:.1}% (limit: {:.1}%)",
@@ -150,8 +155,10 @@ mod tests {
             data_sources: vec![],
         };
 
-        let size = manager.calculate_position_size(100.0, &market, &fair_value).unwrap();
-        
+        let size = manager
+            .calculate_position_size(100.0, &market, &fair_value)
+            .unwrap();
+
         // Should be positive but capped at 6% of balance
         assert!(size > 0.0);
         assert!(size <= 6.0);

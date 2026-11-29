@@ -1,14 +1,14 @@
-use anyhow::Result;
-use serde::{Deserialize, Serialize};
-use reqwest::Client;
 use crate::config::ClaudeConfig;
 use crate::market::Market;
+use anyhow::Result;
+use reqwest::Client;
+use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FairValueEstimate {
     pub probability: f64, // 0-1
-    pub confidence: f64, // 0-1
+    pub confidence: f64,  // 0-1
     pub reasoning: String,
     pub data_sources: Vec<String>,
 }
@@ -24,10 +24,7 @@ impl FairValueEngine {
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(config.request_timeout_seconds))
             .build()?;
-        Ok(Self {
-            config,
-            client,
-        })
+        Ok(Self { config, client })
     }
 
     pub async fn estimate(&self, market: &Market) -> Result<FairValueEstimate> {
@@ -37,7 +34,7 @@ impl FairValueEngine {
 
         for i in 0..self.config.ensemble_size {
             let prompt = self.build_prompt(market, i);
-            
+
             match self.query_claude(&prompt).await {
                 Ok(result) => {
                     probabilities.push(result.probability);
@@ -55,22 +52,21 @@ impl FairValueEngine {
 
         // Average probabilities
         let avg_probability = probabilities.iter().sum::<f64>() / probabilities.len() as f64;
-        
+
         // Calculate confidence (inverse of std dev)
-        let variance = probabilities.iter()
+        let variance = probabilities
+            .iter()
             .map(|p| (p - avg_probability).powi(2))
-            .sum::<f64>() / probabilities.len() as f64;
+            .sum::<f64>()
+            / probabilities.len() as f64;
         let std_dev = variance.sqrt();
-        let confidence = (1.0 - std_dev).max(0.0).min(1.0);
+        let confidence = (1.0 - std_dev).clamp(0.0, 1.0);
 
         Ok(FairValueEstimate {
             probability: avg_probability,
             confidence,
             reasoning: reasonings.join(" | "),
-            data_sources: vec![
-                "Claude AI".to_string(),
-                "Market data".to_string(),
-            ],
+            data_sources: vec!["Claude AI".to_string(), "Market data".to_string()],
         })
     }
 
@@ -114,15 +110,13 @@ impl FairValueEngine {
               \"probability\": <0-100>,\n  \
               \"reasoning\": \"<brief explanation>\"\n\
             }}",
-            base_prompt,
-            context,
-            instruction
+            base_prompt, context, instruction
         )
     }
 
     async fn query_claude(&self, prompt: &str) -> Result<FairValueEstimate> {
         let url = "https://api.anthropic.com/v1/messages";
-        
+
         let body = serde_json::json!({
             "model": self.config.model,
             "max_tokens": self.config.max_tokens,
@@ -132,7 +126,8 @@ impl FairValueEngine {
             }]
         });
 
-        let response = self.client
+        let response = self
+            .client
             .post(url)
             .header("x-api-key", &self.config.api_key)
             .header("anthropic-version", "2023-06-01")
@@ -147,19 +142,24 @@ impl FairValueEngine {
         }
 
         let data: serde_json::Value = response.json().await?;
-        
+
         // Parse response
         let content = data["content"][0]["text"]
             .as_str()
             .ok_or_else(|| anyhow::anyhow!("No content in response"))?;
 
         // Extract JSON from response
-        let json_start = content.find('{').ok_or_else(|| anyhow::anyhow!("No JSON found"))?;
-        let json_end = content.rfind('}').ok_or_else(|| anyhow::anyhow!("No JSON found"))? + 1;
+        let json_start = content
+            .find('{')
+            .ok_or_else(|| anyhow::anyhow!("No JSON found"))?;
+        let json_end = content
+            .rfind('}')
+            .ok_or_else(|| anyhow::anyhow!("No JSON found"))?
+            + 1;
         let json_str = &content[json_start..json_end];
 
         let parsed: serde_json::Value = serde_json::from_str(json_str)?;
-        
+
         let probability = parsed["probability"]
             .as_f64()
             .ok_or_else(|| anyhow::anyhow!("No probability"))?
@@ -171,7 +171,7 @@ impl FairValueEngine {
             .to_string();
 
         Ok(FairValueEstimate {
-            probability: probability.max(0.0).min(1.0),
+            probability: probability.clamp(0.0, 1.0),
             confidence: 0.8, // Will be recalculated in ensemble
             reasoning,
             data_sources: vec!["Claude AI".to_string()],
